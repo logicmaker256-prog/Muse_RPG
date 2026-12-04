@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>ダンジョン攻略（試作品）</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { font-family: sans-serif; background: #141824; color: #eee; margin: 0; padding: 10px; }
+#wrap { max-width: 540px; margin: 0 auto; }
+h1 { font-size: 20px; text-align: center; margin: 6px 0; }
+h2 { font-size: 16px; margin: 10px 0 6px; }
+button { background: #2c3a55; color: #fff; border: 1px solid #567; border-radius: 8px; padding: 10px 12px; font-size: 15px; margin: 3px; }
+button:disabled { opacity: .4; }
+button.main { background: #7a4d12; border-color: #c98; width: 100%; padding: 13px; font-size: 16px; }
+.small { font-size: 12px; color: #aab; }
+#status { display: flex; gap: 4px 14px; justify-content: center; flex-wrap: wrap; background: #1d2436; border-radius: 8px; padding: 7px; font-size: 14px; }
+#status span { white-space: nowrap; }
+.shop-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shop-item .info { flex: 1; min-width: 0; }
+.shop-item button { flex-shrink: 0; }
+.screen { display: none; }
+.screen.on { display: block; }
+.card { background: #232c42; border-radius: 10px; padding: 9px; margin: 6px 0; border: 2px solid transparent; }
+.card.sel { border-color: #ffd76a; }
+.card.dead { opacity: .45; }
+.rC { color: #bbb; } .rB { color: #6cf; } .rA { color: #c9f; } .rS { color: #ffd76a; } .rSS { color: #ff9d5c; font-weight: bold; }
+.bar { height: 9px; background: #333; border-radius: 5px; overflow: hidden; margin: 2px 0; }
+.bar > div { height: 100%; }
+.hp > div { background: #5d5; } .mp > div { background: #58c; } .gg > div { background: #fc5; }
+#log { background: #0c0f16; border-radius: 8px; padding: 8px; height: 168px; overflow-y: auto; font-size: 12.5px; line-height: 1.5; }
+.enemy { display: inline-block; width: 31%; vertical-align: top; text-align: center; cursor: pointer; }
+.enemy .face { font-size: 40px; }
+.ally { display: inline-block; width: 48%; vertical-align: top; }
+.ally .face { font-size: 30px; }
+.row2 { display: flex; gap: 6px; } .row2 > div { flex: 1; }
+input[type=text] { padding: 8px; font-size: 15px; width: 60%; }
+.cell { width: 30px; height: 30px; text-align: center; line-height: 30px; font-size: 19px; background: #232c42; border-radius: 4px; }
+.cell.wall { background: #0c0f16; }
+.cell.stairs { background: #4a3510; } .cell.chest { background: #4a3510; }
+#gachaFx { display: none; position: fixed; inset: 0; background: rgba(5,8,18,.92); z-index: 50; text-align: center; padding-top: 22vh; }
+#gachaFx.on { display: block; }
+#gachaCapsule { font-size: 110px; display: inline-block; animation: capShake .5s ease-in-out infinite alternate; }
+@keyframes capShake { from { transform: rotate(-9deg) scale(1); } to { transform: rotate(9deg) scale(1.08); } }
+#gachaFx .burst { animation: capBurst .45s ease-out forwards !important; }
+#gachaTachie.pop { animation: tachiePop .5s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes tachiePop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes capBurst { to { transform: scale(2.4); opacity: 0; } }
+#gachaGlow { font-size: 26px; margin-top: 14px; letter-spacing: 2px; }
+#gachaStars { font-size: 30px; height: 40px; animation: starFloat 1s ease-in-out infinite alternate; }
+@keyframes starFloat { from { transform: translateY(0); opacity: .6; } to { transform: translateY(-12px); opacity: 1; } }
+select { padding: 8px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+<h1>⚔️ ダンジョン攻略（試作品）</h1>
+<div id="status"></div>
+
+<div id="scr-start" class="screen">
+  <h2>主人公を作ろう</h2>
+  <p>名前：<input type="text" id="heroName" value="ユウト"></p>
+  <p>職業：
+  <select id="heroJob">
+    <option>戦士</option><option>僧侶</option><option>魔法使い</option><option>盗賊</option><option>エルフ</option>
+  </select></p>
+  <button class="main" id="btnCreate">冒険をはじめる</button>
+  <p class="small">仲間は冒険者ギルドのガチャで集めます。最初に3人の仲間と、ガチャ用のコインを持ってスタートします。</p>
+  <h2>セーブデータの読み込み</h2>
+  <button id="btnImport0">JSONファイルから読み込む</button>
+  <input type="file" id="fileImport" accept=".json,application/json" style="display:none">
+</div>
+
+<div id="scr-guild" class="screen">
+  <h2>🏰 冒険者ギルド</h2>
+  <button class="main" id="btnGoDungeon">🕳️ ダンジョンへ出発</button>
+  <button class="main" id="btnGoGacha">🎰 ガチャを引く</button>
+  <button class="main" id="btnGoParty">👥 パーティ編成</button>
+  <button class="main" id="btnGoShop">🛒 商店（装備を買う）</button>
+  <button class="main" id="btnGoEquip">👥 パーティーをみる</button>
+  <div id="guildInfo"></div>
+  <h2>セーブ</h2>
+  <button id="btnExport">JSONでダウンロード保存</button>
+  <button id="btnImport">JSONから読み込む</button>
+  <p class="small">進行状況はこの端末にも自動セーブされます。開発中はJSONの中身をそのまま確認できます。</p>
+  <h2>🛠️ デバッグ</h2>
+  <button id="btnDebugCoins">🪙 コイン+1000（デバッグ）</button>
+  <button id="btnDebugReset">🔄 ゲームをリセット（最初から）</button>
+  <p class="small">リセットするとセーブが消えて、名前・職業の選択からやり直しになります。</p>
+</div>
+
+<div id="scr-gacha" class="screen">
+  <h2>🎰 仲間ガチャ</h2>
+  <p id="coinInfo"></p>
+  <button id="btnPull1">1回引く（100コイン）</button>
+  <button id="btnPull10">10連（1000コイン・A以上1人確定）</button>
+  <div id="gachaResult"></div>
+  <button id="btnBackGacha">ギルドに戻る</button>
+</div>
+
+<div id="scr-party" class="screen">
+  <h2>👥 パーティ編成（主人公＋最大4人）</h2>
+  <p class="small">上の「現在の陣形」で、誰が前衛・後衛か一目で分かります。陣形の中のボタンで列を切り替え、下の名簿をタップすると編成／解除できます。</p>
+  <button class="main" id="btnPartyToEquip">👥 パーティーをみる（ここで装備変更）</button>
+  <div id="partyList"></div>
+  <button id="btnBackParty">ギルドに戻る</button>
+</div>
+
+<div id="scr-shop" class="screen">
+  <h2>🛒 商店</h2>
+  <p id="goldInfo"></p>
+  <div id="shopList"></div>
+  <h2>装備の変更</h2>
+  <p>買った装備の付け替えは「パーティーをみる」からキャラを選んだ先の専用ページでできます。</p>
+  <button class="main" id="btnShopToEquip">👥 パーティーをみる（ここで装備変更）</button>
+  <button id="btnBackShop">ギルドに戻る</button>
+</div>
+
+<div id="scr-explore" class="screen">
+  <h2 id="exploreTitle">🕳️ 1階を探索中</h2>
+  <div style="text-align:center;margin-bottom:6px"><button id="btnMapToggle">🗺️ オートマップ表示</button></div>
+  <div style="text-align:center"><canvas id="mapCanvas" width="352" height="352" style="width:352px;max-width:92vw;height:auto;border-radius:8px;background:#000;touch-action:manipulation"></canvas></div>
+  <div style="text-align:center">
+    <button data-move="0,-1">⬆️</button><br>
+    <button data-move="-1,0">⬅️</button>
+    <button data-move="0,1">⬇️</button>
+    <button data-move="1,0">➡️</button>
+  </div>
+  <p id="exploreInfo" class="small"></p>
+  <button id="btnExploreRetreat">🏃 撤退する（報酬を持ち帰る）</button>
+</div>
+
+<div id="scr-equip" class="screen">
+  <h2>👥 パーティーをみる</h2>
+  <p class="small">キャラを選ぶと、そのキャラの専用ページに移動します（装備の変更もそちらで）。</p>
+  <div id="equipList2"></div>
+  <button id="btnBackEquip">ギルドに戻る</button>
+</div>
+
+<div id="scr-char" class="screen">
+  <h2 id="charTitle">キャラクタ</h2>
+  <div style="text-align:center"><img id="tachieImg" alt="立ち絵" style="display:none;height:36vh;width:auto;max-width:86vw;background:#1d2436;border-radius:10px"><canvas id="tachie" width="300" height="380" style="height:36vh;width:auto;max-width:86vw;background:#1d2436;border-radius:10px"></canvas></div>
+  <div id="charStats" style="text-align:center;margin:6px 0"></div>
+  <h2>🎽 装備を変える</h2>
+  <div id="charEquip"></div>
+  <button id="btnBackChar">パーティー一覧に戻る</button>
+</div>
+
+<div id="scr-battle" class="screen">
+  <h2 id="floorTitle">1階</h2>
+  <div id="enemies"></div>
+  <div id="allies"></div>
+  <div style="margin:6px 0">
+    <button id="btnSkill">主人公スキル</button>
+    <button id="btnRetreat">撤退する</button>
+    <span id="heroHint" class="small"></span>
+  </div>
+  <div id="log"></div>
+</div>
+
+<div id="gachaFx"><div id="gachaStars">✨　✨　✨</div><div id="gachaCapsule">💊</div><img id="gachaTachie" alt="" style="display:none;height:46vh;max-width:86vw;border-radius:10px"><div id="gachaGlow">ガチャ…！</div><p class="small">タップでスキップ</p></div>
+
+<div id="scr-result" class="screen">
+  <h2 id="resultTitle">結果</h2>
+  <div id="resultBody"></div>
+  <button class="main" id="btnResultOk">ギルドに戻る</button>
+</div>
+</div>
+
+<script src="core/data.js"></script>
+<script src="core/state.js"></script>
+<script src="battle/battle.js"></script>
+<script src="explore/explore.js"></script>
+<script src="guild/guild.js"></script>
+<script src="ui/main.js"></script>
+
+</body>
+</html>
